@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ubicaciones – Grupo Aduanal Prida</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{background:#f5f5f5;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+.wrap{width:100%;max-width:1000px;border:1px solid #e0e0e0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 2px 16px rgba(0,0,0,0.08)}
+.search-bar{padding:14px 16px;background:#fff;border-bottom:1px solid #e8e8e8;display:flex;align-items:center;gap:10px}
+.search-bar svg{flex-shrink:0;color:#888}
+.search-bar input{flex:1;border:none;outline:none;font-size:15px;color:#222;background:transparent}
+.search-bar input::placeholder{color:#aaa}
+.body{display:flex;height:560px}
+.sidebar{width:300px;min-width:300px;border-right:1px solid #e8e8e8;display:flex;flex-direction:column;background:#fff}
+.count{font-size:12px;color:#999;padding:10px 14px 6px}
+.list{flex:1;overflow-y:auto}
+.card{padding:12px 14px;cursor:pointer;border-bottom:1px solid #f0f0f0;transition:background 0.12s;display:flex;align-items:flex-start;gap:10px}
+.card:hover{background:#f7f9fc}
+.card.active{background:#fff0f0;border-left:3px solid #c0392b}
+.card-logo{width:36px;height:36px;min-width:36px;border-radius:8px;object-fit:cover;border:1px solid #eee}
+.card-info{flex:1}
+.card-name{font-size:13px;font-weight:600;color:#1a1a1a;line-height:1.3}
+.card-addr{font-size:11px;color:#777;margin-top:2px;line-height:1.4}
+.card-phone{font-size:11px;color:#c0392b;margin-top:3px}
+.no-res{display:none;padding:32px 16px;text-align:center;font-size:13px;color:#aaa}
+.map-col{flex:1;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+.popup{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px 16px;min-width:240px;max-width:290px;box-shadow:0 3px 14px rgba(0,0,0,0.15);display:none;z-index:1000}
+.popup.show{display:block}
+.popup-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.popup-logo{width:38px;height:38px;border-radius:8px;object-fit:cover;border:1px solid #eee}
+.popup-name{font-size:13px;font-weight:600;color:#1a1a1a;line-height:1.3}
+.popup-addr{font-size:11px;color:#666;line-height:1.4}
+.popup-phone{font-size:11px;color:#c0392b;margin-top:4px}
+.popup-actions{display:flex;gap:6px;margin-top:10px}
+.popup-actions a{font-size:11px;padding:6px 10px;border-radius:6px;border:1px solid #ddd;text-decoration:none;color:#555;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.popup-actions a.primary{background:#c0392b;color:#fff;border-color:#c0392b}
+.popup-close{position:absolute;top:8px;right:10px;cursor:pointer;font-size:17px;color:#bbb;line-height:1;background:none;border:none}
+@media(max-width:640px){
+  .body{flex-direction:column;height:auto}
+  .sidebar{width:100%;min-width:0;border-right:none;border-bottom:1px solid #e8e8e8;max-height:240px}
+  .map-col{height:380px}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="search-bar">
+    <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="q" placeholder="Buscar oficina, ciudad o dirección..." oninput="doFilter()">
+  </div>
+  <div class="body">
+    <div class="sidebar">
+      <div class="count" id="cnt">10 ubicaciones</div>
+      <div class="list" id="list"></div>
+      <div class="no-res" id="nores">Sin resultados para tu búsqueda.</div>
+    </div>
+    <div class="map-col">
+      <div id="map"></div>
+      <div class="popup" id="popup">
+        <button class="popup-close" onclick="closePopup()">×</button>
+        <div class="popup-header">
+          <img class="popup-logo" src="data:image/png;base64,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" alt="Prida">
+          <div class="popup-name" id="pname"></div>
+        </div>
+        <div class="popup-addr" id="paddress"></div>
+        <div class="popup-phone" id="pphone"></div>
+        <div class="popup-actions">
+          <a id="pdirections" class="primary" href="#" target="_blank">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h18M13 6l6 6-6 6"/></svg>
+            Cómo llegar
+          </a>
+          <a id="pgmaps" href="#" target="_blank">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            Ver en Maps
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const LOGO = "data:image/png;base64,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";
+
+const locs = [
+  {id:1,  name:"Prida Texas Cargo LLC",                   addr:"8802 Killam Industrial Blvd, Laredo, TX 78045, EUA",  phone:"+1 956-723-8400",   lat:27.6222781, lng:-99.5054798, maps:"https://maps.google.com/?cid=10042307763511050808"},
+  {id:2,  name:"Grupo Aduanal Prida – Nuevo Laredo",      addr:"C. Guanajuato 3840, Jardín, Nuevo Laredo, Tamps.",   phone:"+52 867 719 1194",  lat:27.468209,  lng:-99.5162827, maps:"https://maps.google.com/?cid=3341547902481430956"},
+  {id:3,  name:"Grupo Aduanal Prida – Navajas, Qro.",     addr:"JRH4+99, Navajas, Querétaro",                        phone:"+52 442 314 2145",  lat:20.6285472, lng:-100.194152, maps:"https://maps.google.com/?cid=16145090366315428906"},
+  {id:4,  name:"Grupo Aduanal Prida – Naucalpan",         addr:"Circuito Educadores 4, Naucalpan de Juárez, Méx.",   phone:"+52 55 5562 0670",  lat:19.5164673, lng:-99.2388829, maps:"https://maps.google.com/?cid=4410042615582129192"},
+  {id:5,  name:"Grupo Aduanal Prida – Lomas de Santa Fe", addr:"Av. Santa Fe 428, Torre 1, Piso 20, CDMX",           phone:"+52 55 5088 1808",  lat:19.3609397, lng:-99.2662588, maps:"https://maps.google.com/?cid=15840567416374448952"},
+  {id:6,  name:"Grupo Aduanal Prida – Peñón de los Baños",addr:"Av. del Peñón 318, Venustiano Carranza, CDMX",       phone:"+52 55 2643 1766",  lat:19.4387327, lng:-99.0877814, maps:"https://maps.google.com/?cid=11726181288556666988"},
+  {id:7,  name:"Grupo Aduanal Prida – Lerma",             addr:"Blvd Aeropuerto Miguel Alemán 160, Lerma, Méx.",     phone:"+52 728 688 2337",  lat:19.3058752, lng:-99.55966,   maps:"https://maps.google.com/?cid=933241645387042239"},
+  {id:8,  name:"Grupo Aduanal Prida – Los Reyes Acozac",  addr:"Los Reyes Acozac, Zumpango, Méx.",                   phone:"",                  lat:19.735,     lng:-98.958,     maps:"https://business.google.com/n/18330910103413294365/searchprofile"},
+  {id:9,  name:"Grupo Aduanal Prida – Manzanillo",        addr:"Av. Teniente Azueta 29, Manzanillo, Col.",           phone:"+52 314 336 8367",  lat:19.0580984, lng:-104.3036106,maps:"https://maps.google.com/?cid=396357399262000467"},
+  {id:10, name:"Grupo Aduanal Prida – Lázaro Cárdenas",   addr:"Av. Manuel Buendía 120, Lázaro Cárdenas, Mich.",    phone:"+52 55 4325 1149",  lat:17.9639886, lng:-102.2043124,maps:"https://maps.google.com/?cid=9020407007060030783"}
+];
+
+let filtered = [...locs], active = null, map, markers = [];
+
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([21, -99.5], 5);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  const icon = L.icon({
+    iconUrl: LOGO,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -26]
+  });
+
+  locs.forEach(l => {
+    const m = L.marker([l.lat, l.lng], { icon, title: l.name }).addTo(map);
+    m.on('click', () => select(l));
+    markers.push({ loc: l, marker: m });
+  });
+
+  map.on('click', () => closePopup());
+
+  // Renderizar lista al inicio
+  render();
+}
+
+function render() {
+  const list = document.getElementById('list');
+  const nores = document.getElementById('nores');
+  const cnt = document.getElementById('cnt');
+  list.innerHTML = '';
+  const ids = new Set(filtered.map(f => f.id));
+
+  markers.forEach(({ loc, marker }) => {
+    if (ids.has(loc.id)) { marker.addTo(map); }
+    else { marker.remove(); }
+  });
+
+  if (filtered.length === 0) {
+    list.style.display = 'none';
+    nores.style.display = 'block';
+    cnt.textContent = 'Sin resultados';
+    return;
+  }
+
+  list.style.display = 'block';
+  nores.style.display = 'none';
+  cnt.textContent = filtered.length + ' ubicaci' + (filtered.length === 1 ? 'ón' : 'ones');
+
+  filtered.forEach(l => {
+    const d = document.createElement('div');
+    d.className = 'card' + (active === l.id ? ' active' : '');
+    d.innerHTML =
+      '<img class="card-logo" src="' + LOGO + '" alt="Prida">' +
+      '<div class="card-info">' +
+        '<div class="card-name">' + l.name + '</div>' +
+        '<div class="card-addr">' + l.addr + '</div>' +
+        (l.phone ? '<div class="card-phone">' + l.phone + '</div>' : '') +
+      '</div>';
+    d.onclick = () => select(l);
+    list.appendChild(d);
+  });
+}
+
+function doFilter() {
+  const q = document.getElementById('q').value.toLowerCase().trim();
+  filtered = q ? locs.filter(l =>
+    l.name.toLowerCase().includes(q) || l.addr.toLowerCase().includes(q)
+  ) : [...locs];
+  active = null;
+  closePopup();
+  render();
+  if (filtered.length === 1) { select(filtered[0]); }
+  else if (!q && map) { map.setView([21, -99.5], 5); }
+}
+
+function select(l) {
+  active = l.id;
+  render();
+  if (map) { map.setView([l.lat, l.lng], 14); }
+  document.getElementById('pname').textContent = l.name;
+  document.getElementById('paddress').textContent = l.addr;
+  document.getElementById('pphone').textContent = l.phone;
+  document.getElementById('pdirections').href = 'https://www.google.com/maps/dir/?api=1&destination=' + l.lat + ',' + l.lng;
+  document.getElementById('pgmaps').href = l.maps;
+  document.getElementById('popup').classList.add('show');
+}
+
+function closePopup() {
+  document.getElementById('popup').classList.remove('show');
+  active = null;
+  render();
+}
+
+window.addEventListener('load', initMap);
+</script>
+</body>
+</html>
